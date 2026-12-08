@@ -15,6 +15,7 @@
  *  - 引擎加载失败时降级：返回明确的错误状态，UI 显示“引擎未就绪”，而不是崩溃。
  */
 import { hilog } from '@kit.PerformanceAnalysisKit';
+import deviceInfo from '@ohos.deviceInfo';
 import { EngineStatus, EngineResult, Folder, Device } from '../model/Types';
 import * as bridge from 'libsyncthingbridge.so';
 
@@ -116,10 +117,20 @@ export class SyncEngine {
     }
     try {
       // 若调用方未提供绝对 home，则回退到 filesDir/syncthing。
+      // 同时按设备类型给出默认同步目录：
+      //   PC/2in1 → 文档目录专用子目录（预授权可写）
+      //   手机/平板 → 应用沙箱（手机上没有任何用户目录可写）
       let cfg = configJson;
       if (this.baseDir !== '') {
-        const home = `${this.baseDir}/syncthing`;
-        cfg = JSON.stringify({ home });
+        const isDesktop = deviceInfo.deviceType === '2in1';
+        const defaultPath = isDesktop
+          ? '/storage/Users/currentUser/Documents/SyncHM'
+          : `${this.baseDir}/sync`;
+        cfg = JSON.stringify({
+          home: `${this.baseDir}/syncthing`,
+          defaultPath: defaultPath,
+          sandboxOnly: !isDesktop
+        });
       }
       const r = this.unpack(bridge.start(cfg));
       this.running = r.ok;

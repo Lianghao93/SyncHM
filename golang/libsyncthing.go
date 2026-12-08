@@ -180,11 +180,22 @@ func syncthing_start(config_json *C.char) *C.char {
 
 	var req struct {
 		Home string `json:"home"`
+		// DefaultPath 由 ArkTS 侧按设备类型计算：
+		//  PC/2in1 → 文档目录下的专用子目录（预授权可写）
+		//  手机/平板 → 应用沙箱内目录（手机上无任何用户目录预授权）
+		DefaultPath string `json:"defaultPath"`
+		// SandboxOnly 为 true 时（手机/平板），把所有指向 /storage/Users/currentUser/
+		// 的文件夹自动迁到沙箱目录——这些路径在手机上一律 EPERM，属于死路径。
+		SandboxOnly bool `json:"sandboxOnly"`
 	}
 	_ = json.Unmarshal([]byte(C.GoString(config_json)), &req)
 	baseDir := resolveBaseDir(req.Home)
 	e.baseDir = baseDir
-	goLog("start: baseDir=%s", baseDir)
+	defPath := defaultSyncPath
+	if req.DefaultPath != "" {
+		defPath = req.DefaultPath
+	}
+	goLog("start: baseDir=%s defaultPath=%s sandboxOnly=%v", baseDir, defPath, req.SandboxOnly)
 
 	if err := os.MkdirAll(baseDir, 0o700); err != nil {
 		return fail(fmt.Sprintf("mkdir baseDir: %v", err))
@@ -255,21 +266,31 @@ func syncthing_start(config_json *C.char) *C.char {
 		switch cfg.Defaults.Folder.Path {
 		case "", "~", "~/Sync", "/storage/Users/currentUser/Sync",
 			"/storage/Users/currentUser/Download",
-			"/storage/Users/currentUser/Documents":
-			cfg.Defaults.Folder.Path = defaultSyncPath
+			"/storage/Users/currentUser/Documents",
+			"/storage/Users/currentUser/Documents/SyncHM":
+			cfg.Defaults.Folder.Path = defPath
 		}
-		// 首次启动自动创建的「Default Folder」（id=default）一并迁到专用子目录。
+		// 首次启动自动创建的「Default Folder」（id=default）一并迁到同一目录。
 		// 同样只在它还是旧默认路径时迁移，用户已改过的不动。
+		const userHomeRoot = "/storage/Users/currentUser/"
 		for i := range cfg.Folders {
 			f := &cfg.Folders[i]
-			if f.ID != "default" {
+			if f.ID == "default" {
+				switch f.Path {
+				case "", "~", "~/Sync", "/storage/Users/currentUser/Sync",
+					"/storage/Users/currentUser/Download",
+					"/storage/Users/currentUser/Documents",
+					"/storage/Users/currentUser/Documents/SyncHM":
+					f.Path = defPath
+				}
 				continue
 			}
-			switch f.Path {
-			case "", "~", "~/Sync", "/storage/Users/currentUser/Sync",
-				"/storage/Users/currentUser/Download",
-				"/storage/Users/currentUser/Documents":
-				f.Path = defaultSyncPath
+			// 手机/平板：/storage/Users/currentUser 下所有路径都不可写，
+			// 迁到沙箱同名子目录，避免用户一启动就撞 EPERM。
+			if req.SandboxOnly && strings.HasPrefix(f.Path, userHomeRoot) {
+				moved := filepath.Join(defPath, filepath.Base(f.Path))
+				goLog("migrate folder %s: %s -> %s", f.ID, f.Path, moved)
+				f.Path = moved
 			}
 		}
 	}); merr != nil {

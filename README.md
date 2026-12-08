@@ -67,11 +67,20 @@ bash scripts/build.sh          # debug
 bash scripts/build.sh release  # release
 ```
 
-产物：`dist/SyncHM-1.04-unsigned.hap`
+产物：`dist/SyncHM-1.05-unsigned.hap`
 
 详见 [docs/INSTALL.md](docs/INSTALL.md) 与 [docs/IMPLEMENTATION.md](docs/IMPLEMENTATION.md)。
 
 ## 版本更新
+
+### v1.05
+
+- **手机端目录落地修复**：手机/平板没有任何用户目录预授权，此前默认指向
+  `/storage/Users/currentUser/Documents/SyncHM` 会直接 EPERM。现在按设备类型分配：
+  PC/2in1 → 文档目录专用子目录，手机/平板 → 应用沙箱 `filesDir/sync`。
+- 手机/平板上已存在的 `/storage/Users/currentUser/...` 文件夹会在引擎启动时
+  自动迁到沙箱同名子目录（这些路径在手机上是死路径），迁移写日志。
+- ArkTS 通过 `defaultPath` / `sandboxOnly` 字段把设备类型传给 Go 核心。
 
 ### v1.04
 
