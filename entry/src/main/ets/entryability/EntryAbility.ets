@@ -2,6 +2,7 @@ import { AbilityConstant, UIAbility, Want, abilityAccessCtrl, common, Permission
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { window } from '@kit.ArkUI';
 import { BusinessError } from '@kit.BasicServicesKit';
+import deviceInfo from '@ohos.deviceInfo';
 import { engine } from '../service/SyncEngine';
 import { PrivacyConsent } from '../service/PrivacyConsent';
 
@@ -78,13 +79,16 @@ export default class EntryAbility extends UIAbility {
       try {
         const mainWindow = windowStage.getMainWindowSync();
         this.mainWindow = mainWindow;
-        mainWindow.resize(1200, 800).catch((e: BusinessError) => {
-          hilog.warn(DOMAIN, TAG, 'resize failed: %{public}d', e.code);
-        });
-        mainWindow.setWindowLimits({ minWidth: 720, minHeight: 480, maxWidth: 10000, maxHeight: 10000 })
-          .catch((e: BusinessError) => {
-            hilog.warn(DOMAIN, TAG, 'limits failed: %{public}d', e.code);
+        // 窗口尺寸只对 PC/2in1 有意义；手机/平板用系统默认全屏窗口。
+        if (deviceInfo.deviceType === '2in1') {
+          mainWindow.resize(1200, 800).catch((e: BusinessError) => {
+            hilog.warn(DOMAIN, TAG, 'resize failed: %{public}d', e.code);
           });
+          mainWindow.setWindowLimits({ minWidth: 720, minHeight: 480, maxWidth: 10000, maxHeight: 10000 })
+            .catch((e: BusinessError) => {
+              hilog.warn(DOMAIN, TAG, 'limits failed: %{public}d', e.code);
+            });
+        }
       } catch (e) {
         hilog.warn(DOMAIN, TAG, 'window tune failed');
       }

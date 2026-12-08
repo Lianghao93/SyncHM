@@ -10,6 +10,7 @@ import { webview } from '@kit.ArkWeb';
 import { common, abilityAccessCtrl, Permissions } from '@kit.AbilityKit';
 import backgroundTaskManager from '@ohos.resourceschedule.backgroundTaskManager';
 import wantAgent, { WantAgent } from '@ohos.wantAgent';
+import deviceInfo from '@ohos.deviceInfo';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { util } from '@kit.ArkTS';
 import { BusinessError } from '@kit.BasicServicesKit';
@@ -184,13 +185,23 @@ struct Index {
   }
 
   /**
-   * 申请长时任务（TASK_KEEPING，仅 PC/2in1 支持，无需进度上报）。
-   * 配合 EntryAbility.onPrepareToTerminate 的关窗拦截实现后台驻留。
+   * 申请长时任务，保证切后台后引擎不被冻结。
+   * 模式按设备类型选：
+   *  - PC/2in1 → TASK_KEEPING（计算任务，无进度上报要求）
+   *  - 手机/平板 → DATA_TRANSFER（TASK_KEEPING 在非 PC 设备需系统级 ACL 权限）
+   * 首选失败时自动尝试另一种模式。
    */
   private async startBgTask(): Promise<void> {
     if (this.bgTaskActive) {
       return;
     }
+    const isDesktop = deviceInfo.deviceType === '2in1';
+    const primary = isDesktop
+      ? backgroundTaskManager.BackgroundMode.TASK_KEEPING
+      : backgroundTaskManager.BackgroundMode.DATA_TRANSFER;
+    const fallback = isDesktop
+      ? backgroundTaskManager.BackgroundMode.DATA_TRANSFER
+      : backgroundTaskManager.BackgroundMode.TASK_KEEPING;
     try {
       const ctx = getContext(this) as common.UIAbilityContext;
       const wa: WantAgent = await wantAgent.getWantAgent({
@@ -201,10 +212,18 @@ struct Index {
         operationType: wantAgent.OperationType.START_ABILITY,
         requestCode: 0
       });
-      await backgroundTaskManager.startBackgroundRunning(
-        ctx, backgroundTaskManager.BackgroundMode.TASK_KEEPING, wa);
-      this.bgTaskActive = true;
-      hilog.info(DOMAIN, TAG, 'continuous task started (taskKeeping)');
+      try {
+        await backgroundTaskManager.startBackgroundRunning(ctx, primary, wa);
+        this.bgTaskActive = true;
+        hilog.info(DOMAIN, TAG, 'continuous task started (mode=%{public}d)', primary as number);
+      } catch (e1) {
+        const err1 = e1 as BusinessError;
+        hilog.warn(DOMAIN, TAG, 'start mode %{public}d failed: %{public}d %{public}s, try fallback',
+          primary as number, err1.code, err1.message);
+        await backgroundTaskManager.startBackgroundRunning(ctx, fallback, wa);
+        this.bgTaskActive = true;
+        hilog.info(DOMAIN, TAG, 'continuous task started (fallback mode=%{public}d)', fallback as number);
+      }
     } catch (e) {
       const err = e as BusinessError;
       hilog.error(DOMAIN, TAG, 'startBackgroundRunning failed: %{public}d %{public}s', err.code, err.message);

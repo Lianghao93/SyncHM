@@ -1,7 +1,7 @@
 # SyncHM
 
-鸿蒙电脑（HarmonyOS 6 / 7，`deviceTypes: 2in1`）上的 **Syncthing 同步客户端**，
-面向 MateBook Pro（arm64）。
+鸿蒙电脑（HarmonyOS 6 / 7）与手机/平板上的 **Syncthing 同步客户端**
+（`deviceTypes: 2in1 / phone / tablet`）。
 
 **它是 syncthing 的鸿蒙移植，不是网页版或远程控制端。** 同步引擎 = syncthing 的
 Go 核心，交叉编译成 `libsyncthing.so`，通过鸿蒙 NAPI 桥接给 ArkTS 外壳调用。
@@ -67,11 +67,20 @@ bash scripts/build.sh          # debug
 bash scripts/build.sh release  # release
 ```
 
-产物：`dist/SyncHM-1.03-unsigned.hap`
+产物：`dist/SyncHM-1.04-unsigned.hap`
 
 详见 [docs/INSTALL.md](docs/INSTALL.md) 与 [docs/IMPLEMENTATION.md](docs/IMPLEMENTATION.md)。
 
 ## 版本更新
+
+### v1.04
+
+- **支持手机/平板**：`deviceTypes` 扩展为 `2in1 / phone / tablet`，同一 HAP 三种设备通用。
+- 长时任务模式按设备自适应：PC/2in1 用 `TASK_KEEPING`，手机/平板用
+  `DATA_TRANSFER`（`TASK_KEEPING` 在非 PC 设备需要系统级 ACL），首选失败自动互为兜底。
+- 窗口尺寸/最小尺寸设置只在 2in1 上执行，手机/平板用系统默认窗口。
+- 说明：手机端 `DATA_TRANSFER` 长时任务若 10 分钟无进度更新会被系统取消（HarmonyOS 规则），
+  长时间空闲同步建议保持应用在前台或定期触发传输。
 
 ### v1.03
 
